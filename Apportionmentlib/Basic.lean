@@ -5,8 +5,7 @@ Authors: Michał Dobranowski
 -/
 module
 
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Data.Finset.Basic
+public import Mathlib.Data.Finset.Insert
 public import Mathlib.Data.Nat.Dist
 public import Mathlib.Data.Rat.Floor
 public import Apportionmentlib.Utils
@@ -55,8 +54,6 @@ between weak and strong exactness is added, following [PalomaresPukelsheimRamire
 -/
 
 @[expose] public section
-
-open BigOperators
 
 namespace Apportionmentlib
 

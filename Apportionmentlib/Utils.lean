@@ -5,9 +5,8 @@ Authors: Michał Dobranowski
 -/
 module
 
-public import Mathlib.Algebra.Order.BigOperators.Group.List
-public import Mathlib.Data.Nat.Basic
-public import Mathlib.Tactic
+import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Algebra.Order.Ring.Nat
 
 /-!
 # Utils
@@ -17,7 +16,7 @@ Utility functions and lemmas for Apportionmentlib.
 
 public section
 
-private def padLeft (s : String) (n : Nat) (c : Char) : String :=
+private def padLeft (s : String) (n : ℕ) (c : Char) : String :=
   let padLen := n - s.length
   if padLen > 0 then ("".pushn c padLen) ++ s else s
 
@@ -49,4 +48,4 @@ lemma sum_pos_iff_exists_pos {n : ℕ} {v : Vector ℕ n} : 0 < v.sum ↔ ∃ i 
 lemma Vector.sum_four (v : Vector ℕ 4) : v.sum = v[0] + v[1] + v[2] + v[3] := by
   have : v.toArray = #[v[0], v[1], v[2], v[3]] := by grind
   simp [Vector.sum, this, Array.sum]
-  abel
+  grind

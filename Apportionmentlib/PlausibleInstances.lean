@@ -5,10 +5,7 @@ Authors: Michał Dobranowski
 -/
 module
 
-public meta import Plausible.Arbitrary
-public meta import Mathlib.Testing.Plausible.Sampleable
 public meta import Apportionmentlib.Basic
-public import Plausible.Arbitrary
 public import Mathlib.Testing.Plausible.Sampleable
 public import Apportionmentlib.Basic
 
@@ -56,7 +53,7 @@ meta instance {n : ℕ} : Shrinkable (Election n) where
 meta instance {n : ℕ} [NeZero n] : Arbitrary (Election n) where
   arbitrary := do
     let votes ← (Vector.replicate n ()).mapM fun _ => Gen.chooseNat
-    let houseSize ← Gen.choose Nat 1 20 (by decide)
+    let houseSize ← Gen.choose ℕ 1 20 (by decide)
     have n_pos := NeZero.pos n
     let votes' := votes.set 0 (votes[0] + 1)
     return {

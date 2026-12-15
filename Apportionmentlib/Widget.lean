@@ -5,7 +5,6 @@ Authors: Michał Dobranowski
 -/
 module
 
-public meta import Apportionmentlib.Basic
 public import Apportionmentlib.Basic
 public import ProofWidgets.Component.HtmlDisplay
 
