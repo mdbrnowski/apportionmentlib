@@ -75,11 +75,6 @@ instance {n : ℕ} : Repr (Election n) where
   reprPrec e _ :=
     "[" ++ repr e.houseSize ++ "; " ++ repr e.votes.toList ++ "]"
 
-/-- Notation for an election with a literal house size and vote distribution, as in
-`election![8; [66, 67, 245, 622]]`. -/
-macro "election![" seats:term ";" "[" votes:term,* "]" "]" : term =>
-  `(Apportionmentlib.Election.mk #v[$votes,*] $seats (by decide))
-
 /-- Party `i`'s standard (Hare) quota: its proportional share of the house size. -/
 def Election.quota {n : ℕ} (e : Election n) (i : Fin n) : ℚ :=
   (e.votes[i] * e.houseSize : ℚ) / e.votes.sum
