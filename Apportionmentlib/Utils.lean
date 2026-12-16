@@ -5,8 +5,7 @@ Authors: Michał Dobranowski
 -/
 module
 
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Algebra.Order.Ring.Nat
+import Mathlib.Data.Nat.Notation
 
 /-!
 # Utils
@@ -32,20 +31,15 @@ def formatRat4 (r : Rat) : String :=
 
 /-- A vector of natural numbers has positive sum iff at least one component is positive. -/
 lemma sum_pos_iff_exists_pos {n : ℕ} {v : Vector ℕ n} : 0 < v.sum ↔ ∃ i : Fin n, 0 < v[i] := by
-  rw [← Vector.sum_toList]
+  rw [Vector.sum_pos_iff_exists_pos_nat]
   constructor
-  · contrapose!
-    intro h_nonpos
-    rw [nonpos_iff_eq_zero, List.sum_eq_zero_iff]
-    intro x hx
-    obtain ⟨i, h, rfl⟩ := Vector.mem_iff_getElem.mp (Vector.mem_toList_iff.mp hx)
-    exact Nat.le_zero.mp (h_nonpos ⟨i, h⟩)
-  · intro ⟨i, hi⟩
-    have : v[i] ≤ v.toList.sum := List.le_sum_of_mem (by simp)
-    omega
+  · intro ⟨x, hx, h_pos⟩
+    obtain ⟨i, hi, rfl⟩ := Vector.mem_iff_getElem.mp hx
+    exact ⟨⟨i, hi⟩, h_pos⟩
+  · intro ⟨i, h_pos⟩
+    exact ⟨v[i], Vector.getElem_mem i.isLt, h_pos⟩
 
 /-- The sum of a length-4 vector equals the sum of its components. -/
 lemma Vector.sum_four (v : Vector ℕ 4) : v.sum = v[0] + v[1] + v[2] + v[3] := by
-  have : v.toArray = #[v[0], v[1], v[2], v[3]] := by grind
-  simp [Vector.sum, this, Array.sum]
-  grind
+  match v with
+  | ⟨⟨[a, b, c, d]⟩, _⟩ => simp [Nat.add_assoc]

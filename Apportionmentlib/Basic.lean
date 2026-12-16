@@ -57,6 +57,11 @@ between weak and strong exactness is added, following [PalomaresPukelsheimRamire
 
 namespace Apportionmentlib
 
+-- Discharge the index bounds of `v[i]` (with `i : Fin n`) and `v[0]` directly instead of by the
+-- default tactic, which is an order of magnitude slower.
+local macro_rules
+  | `(tactic| get_elem_tactic_extensible) => `(tactic| first | exact Fin.isLt _ | decide)
+
 /-- An election with a vector of votes for `n` parties and the total number of seats to be
 allocated. -/
 structure Election (n : ℕ) where
@@ -187,7 +192,7 @@ lemma Rule.seats_le (rule : Rule) [h_quota : IsQuotaRule rule] {n : ℕ} (electi
   have h_quota := h_quota.quota_rule election i App h_App
   have h_ceil : ⌈election.quota i⌉ ≤ m := Int.ceil_le.mpr h
   have h_floor := Int.floor_le_ceil (election.quota i)
-  rcases h_quota <;> omega
+  lia
 
 /-- A quota rule allocates at least `m` seats to party `i` whenever its quota is at least `m`. -/
 lemma Rule.le_seats (rule : Rule) [h_quota : IsQuotaRule rule] {n : ℕ} (election : Election n)
@@ -197,7 +202,7 @@ lemma Rule.le_seats (rule : Rule) [h_quota : IsQuotaRule rule] {n : ℕ} (electi
   have h_quota := h_quota.quota_rule election i App h_App
   have h_floor : m ≤ ⌊election.quota i⌋ := Int.le_floor.mpr h
   have h_ceil := Int.floor_le_ceil (election.quota i)
-  rcases h_quota <;> omega
+  lia
 
 /-- A rule is *population monotone* (or *vote ratio monotone*) if population paradoxes do not occur.
 A population paradox occurs when the support for party `i` increases at a faster rate than that for
@@ -223,21 +228,17 @@ lemma IsConcordant_of_IsPopulationMonotone (rule : Rule) [h_anon : IsAnonymous r
   have h_App' : App' ∈ rule.res e' := by
     rw [h_anon]
     use App
-    exact ⟨h_App, by aesop⟩
-  have h_p' : e'.votes[i] = e.votes[j] := by aesop
-  have h_q' : e'.votes[j] = e.votes[i] := by aesop
+    exact ⟨h_App, by simp [App']⟩
+  have h_p' : e'.votes[i] = e.votes[j] := by simp [e', σ]
+  have h_q' : e'.votes[j] = e.votes[i] := by simp [e', σ]
   replace h_mono := h_mono.population_monotone e e' i j (by trivial)
   rw [h_p', h_q', ← pow_two, ← pow_two] at h_mono
   specialize h_mono (Nat.pow_lt_pow_left h_votes (by decide)) App h_App App' h_App'
-  aesop
+  simpa [App', σ] using h_mono
 
--- The witness for `balinski_young`, all of it private to that proof: a chain of eight elections
--- with four parties and twelve seats, in two regimes. Without anonymity the symmetric second case
+-- The witness for `balinski_young`, all of it private to that proof: twelve elections with
+-- four parties and twelve seats, in two regimes.
 section BalinskiYoung
-
--- The proof writes `App[0]`, ..., `App[3]` hundreds of times; discharging each index bound with
--- `decide` instead of the default tactic is way faster.
-local macro_rules | `(tactic| get_elem_tactic_extensible) => `(tactic| decide)
 
 variable (rule : Rule) {a b c : ℕ} {App : Apportionment 4}
 
@@ -272,7 +273,7 @@ variable [IsQuotaRule rule]
 
 /-- Quota gives party `0` exactly 9 of the 12 seats of a large election, leaving 3 to be shared by
 the other three parties. -/
-private lemma large_seats (h_App : App ∈ rule.res (large a b c)) (h : a + b + c = 24 := by decide) :
+private lemma large_seats (h_App : App ∈ rule.res (large a b c)) (h : a + b + c = 24) :
     App[0] = 9 ∧ App[1] + App[2] + App[3] = 3 := by
   have h_le : App[0] ≤ 9 := rule.seats_le (large a b c) 0 9
     (by rw [Election.quota, large_votes_sum h]; norm_num [large]) App h_App
@@ -283,7 +284,7 @@ private lemma large_seats (h_App : App ∈ rule.res (large a b c)) (h : a + b + 
 
 /-- Quota gives party `0` at least 10 of the 12 seats of a small election, leaving at most 2 to be
 shared by the other three parties. -/
-private lemma small_seats (h_App : App ∈ rule.res (small a b c)) (h : a + b + c = 14 := by decide) :
+private lemma small_seats (h_App : App ∈ rule.res (small a b c)) (h : a + b + c = 14) :
     10 ≤ App[0] ∧ App[1] + App[2] + App[3] ≤ 2 := by
   have h_ge : 10 ≤ App[0] := rule.le_seats (small a b c) 0 10
     (by rw [Election.quota, small_votes_sum h]; norm_num [small]) App h_App
@@ -291,41 +292,44 @@ private lemma small_seats (h_App : App ∈ rule.res (small a b c)) (h : a + b + 
   omega
 
 /-- A party holding 16 of the 96 votes of a large election has quota exactly 2. -/
-private lemma large_two_seats (i : Fin 4) (h_App : App ∈ rule.res (large a b c))
-    (h : a + b + c = 24 := by decide) (h_votes : (large a b c).votes[i] = 16 := by decide) :
-    App[i] = 2 := by
-  have h_le := rule.seats_le (large a b c) i 2
-    (by rw [Election.quota, h_votes, large_votes_sum h]; norm_num [large]) App h_App
-  have h_ge := rule.le_seats (large a b c) i 2
-    (by rw [Election.quota, h_votes, large_votes_sum h]; norm_num [large]) App h_App
-  omega
+private lemma large_two_seats (h_App : App ∈ rule.res (large a b c)) (h : a + b + c = 24) :
+    (a = 16 → App[1] = 2) ∧ (b = 16 → App[2] = 2) ∧ (c = 16 → App[3] = 2) := by
+  have key (i : Fin 4) (h_votes : (large a b c).votes[i] = 16) : App[i] = 2 := by
+    have h_le := rule.seats_le (large a b c) i 2
+      (by rw [Election.quota, h_votes, large_votes_sum h]; norm_num [large]) App h_App
+    have h_ge := rule.le_seats (large a b c) i 2
+      (by rw [Election.quota, h_votes, large_votes_sum h]; norm_num [large]) App h_App
+    omega
+  exact ⟨key 1, key 2, key 3⟩
 
 /-- A party holding 8 of the 85 votes of a small election has quota `96 / 85 > 1`. -/
-private lemma small_one_seat (i : Fin 4) (h_App : App ∈ rule.res (small a b c))
-    (h : a + b + c = 14 := by decide) (h_votes : (small a b c).votes[i] = 8 := by decide) :
-    1 ≤ App[i] :=
-  rule.le_seats (small a b c) i 1
-    (by rw [Election.quota, h_votes, small_votes_sum h]; norm_num [small]) App h_App
+private lemma small_one_seat (h_App : App ∈ rule.res (small a b c)) (h : a + b + c = 14) :
+    (a = 8 → 1 ≤ App[1]) ∧ (b = 8 → 1 ≤ App[2]) ∧ (c = 8 → 1 ≤ App[3]) := by
+  have key (i : Fin 4) (h_votes : (small a b c).votes[i] = 8) : 1 ≤ App[i] :=
+    rule.le_seats (small a b c) i 1
+      (by rw [Election.quota, h_votes, small_votes_sum h]; norm_num [small]) App h_App
+  exact ⟨key 1, key 2, key 3⟩
 
 /-- Party `0` holds 9 seats in a large election but at least 10 in a small one, while its own votes
 drop from 72 to 71. Population monotonicity then forbids a party whose votes do not drop from
 losing a seat. -/
 private lemma seats_le_of_votes_le (h_mono : IsPopulationMonotone rule) {a' b' c' : ℕ}
-    {AppL AppS : Apportionment 4} (i : Fin 4) (h_AppL : AppL ∈ rule.res (large a b c))
-    (h_AppS : AppS ∈ rule.res (small a' b' c'))
-    (hl : a + b + c = 24 := by decide) (hs : a' + b' + c' = 14 := by decide)
-    (h_pos : 0 < (small a' b' c').votes[i] := by decide)
-    (h_votes : (large a b c).votes[i] ≤ (small a' b' c').votes[i] := by decide) :
-    AppL[i] ≤ AppS[i] := by
-  have h_ratio : (small a' b' c').votes[i] * (large a b c).votes[(0 : Fin 4)] >
-      (small a' b' c').votes[(0 : Fin 4)] * (large a b c).votes[i] := by
-    change (small a' b' c').votes[i] * 72 > 71 * (large a b c).votes[i]
+    {AppL AppS : Apportionment 4} (h_AppL : AppL ∈ rule.res (large a b c))
+    (h_AppS : AppS ∈ rule.res (small a' b' c')) (hl : a + b + c = 24) (hs : a' + b' + c' = 14) :
+    (0 < a' → a ≤ a' → AppL[1] ≤ AppS[1]) ∧ (0 < b' → b ≤ b' → AppL[2] ≤ AppS[2]) ∧
+      (0 < c' → c ≤ c' → AppL[3] ≤ AppS[3]) := by
+  have key (i : Fin 4) (h_pos : 0 < (small a' b' c').votes[i])
+      (h_votes : (large a b c).votes[i] ≤ (small a' b' c').votes[i]) : AppL[i] ≤ AppS[i] := by
+    have h_ratio : (small a' b' c').votes[i] * (large a b c).votes[(0 : Fin 4)] >
+        (small a' b' c').votes[(0 : Fin 4)] * (large a b c).votes[i] := by
+      change (small a' b' c').votes[i] * 72 > 71 * (large a b c).votes[i]
+      omega
+    have h_par := h_mono.population_monotone (large a b c) (small a' b' c') i 0 rfl h_ratio
+      AppL h_AppL AppS h_AppS
+    have hL : AppL[(0 : Fin 4)] = 9 := (large_seats rule h_AppL hl).1
+    have hS : 10 ≤ AppS[(0 : Fin 4)] := (small_seats rule h_AppS hs).1
     omega
-  have h_par := h_mono.population_monotone (large a b c) (small a' b' c') i 0 rfl h_ratio
-    AppL h_AppL AppS h_AppS
-  have hL : AppL[(0 : Fin 4)] = 9 := (large_seats rule h_AppL hl).1
-  have hS : 10 ≤ AppS[(0 : Fin 4)] := (small_seats rule h_AppS hs).1
-  omega
+  exact ⟨key 1, key 2, key 3⟩
 
 /-- Balinski-Young impossibility theorem: a quota rule is never population monotone, so no
 apportionment method can satisfy both properties simultaneously. Anonymity is not assumed (nor any
@@ -334,82 +338,32 @@ other property).
 Gölz, Peters and Procaccia [GoelzPetersProcaccia2025] prove this for five or more parties, leaving
 four open in this generality; the witness used here has only four parties, settling that case. -/
 theorem balinski_young : ¬IsPopulationMonotone rule := by
-  by_contra h_mono
+  intro h_mono
   -- `A = (72, 16, 4, 4)`: parties 0 and 1 take 9 and 2 seats, so one of parties 2 and 3 takes the
-  -- last one. The two chains refuting the two choices are mirror images in parties 2 and 3.
+  -- last one.
   obtain ⟨A, hA⟩ := rule.non_emptiness (large 16 4 4)
-  have hA1 : A[1] = 2 := large_two_seats rule 1 hA
-  have hA123 : A[1] + A[2] + A[3] = 3 := (large_seats rule hA).2
-  rcases (show A[2] = 1 ∨ A[3] = 1 by omega) with hA2 | hA3
-  · -- `P = (71, 2, 4, 8)`: party 2 keeps its seat, party 3's quota exceeds 1; party 1 gets none.
-    obtain ⟨P, hP⟩ := rule.non_emptiness (small 2 4 8)
-    have hP2 : A[2] ≤ P[2] := seats_le_of_votes_le rule h_mono 2 hA hP
-    have hP3 : 1 ≤ P[3] := small_one_seat rule 3 hP
-    have hP1 : P[1] = 0 := by have := (small_seats rule hP).2; omega
-    -- `B = (72, 2, 16, 6)`: party 1 has nothing in `P`, party 2 has quota 2; party 3 takes one.
-    obtain ⟨B, hB⟩ := rule.non_emptiness (large 2 16 6)
-    have hB1 : B[1] ≤ P[1] := seats_le_of_votes_le rule h_mono 1 hB hP
-    have hB2 : B[2] = 2 := large_two_seats rule 2 hB
-    have hB3 : B[3] = 1 := by have := (large_seats rule hB).2; omega
-    -- `Q = (71, 4, 4, 6)`: parties 2 and 3 keep the seats they hold in `A` and `B`.
-    obtain ⟨Q, hQ⟩ := rule.non_emptiness (small 4 4 6)
-    have hQ2 : A[2] ≤ Q[2] := seats_le_of_votes_le rule h_mono 2 hA hQ
-    have hQ3 : B[3] ≤ Q[3] := seats_le_of_votes_le rule h_mono 3 hB hQ
-    have hQ1 : Q[1] = 0 := by have := (small_seats rule hQ).2; omega
-    -- `C = (72, 4, 16, 4)`: party 1 has nothing in `Q`, party 2 has quota 2; party 3 takes one.
-    obtain ⟨C, hC⟩ := rule.non_emptiness (large 4 16 4)
-    have hC1 : C[1] ≤ Q[1] := seats_le_of_votes_le rule h_mono 1 hC hQ
-    have hC2 : C[2] = 2 := large_two_seats rule 2 hC
-    have hC3 : C[3] = 1 := by have := (large_seats rule hC).2; omega
-    -- `R = (71, 8, 2, 4)`: party 3 keeps its seat, party 1's quota exceeds 1; party 2 gets none.
-    obtain ⟨R, hR⟩ := rule.non_emptiness (small 8 2 4)
-    have hR3 : C[3] ≤ R[3] := seats_le_of_votes_le rule h_mono 3 hC hR
-    have hR1 : 1 ≤ R[1] := small_one_seat rule 1 hR
-    have hR2 : R[2] = 0 := by have := (small_seats rule hR).2; omega
-    -- `D = (72, 6, 2, 16)`: party 2 has nothing in `R`, party 3 has quota 2; party 1 takes one.
-    obtain ⟨D, hD⟩ := rule.non_emptiness (large 6 2 16)
-    have hD2 : D[2] ≤ R[2] := seats_le_of_votes_le rule h_mono 2 hD hR
-    have hD3 : D[3] = 2 := large_two_seats rule 3 hD
-    have hD1 : D[1] = 1 := by have := (large_seats rule hD).2; omega
-    -- `S = (71, 6, 4, 4)`: parties 3 and 1 keep the seats they hold in `C` and `D`.
-    obtain ⟨S, hS⟩ := rule.non_emptiness (small 6 4 4)
-    have hS3 : C[3] ≤ S[3] := seats_le_of_votes_le rule h_mono 3 hC hS
-    have hS1 : D[1] ≤ S[1] := seats_le_of_votes_le rule h_mono 1 hD hS
-    have hS2 : S[2] = 0 := by have := (small_seats rule hS).2; omega
-    -- the contradiction
-    have : A[2] ≤ S[2] := seats_le_of_votes_le rule h_mono 2 hA hS
-    omega
-  · -- The mirror image of the chain above, with parties 2 and 3 swapped throughout.
-    obtain ⟨P, hP⟩ := rule.non_emptiness (small 2 8 4)
-    have hP3 : A[3] ≤ P[3] := seats_le_of_votes_le rule h_mono 3 hA hP
-    have hP2 : 1 ≤ P[2] := small_one_seat rule 2 hP
-    have hP1 : P[1] = 0 := by have := (small_seats rule hP).2; omega
-    obtain ⟨B, hB⟩ := rule.non_emptiness (large 2 6 16)
-    have hB1 : B[1] ≤ P[1] := seats_le_of_votes_le rule h_mono 1 hB hP
-    have hB3 : B[3] = 2 := large_two_seats rule 3 hB
-    have hB2 : B[2] = 1 := by have := (large_seats rule hB).2; omega
-    obtain ⟨Q, hQ⟩ := rule.non_emptiness (small 4 6 4)
-    have hQ3 : A[3] ≤ Q[3] := seats_le_of_votes_le rule h_mono 3 hA hQ
-    have hQ2 : B[2] ≤ Q[2] := seats_le_of_votes_le rule h_mono 2 hB hQ
-    have hQ1 : Q[1] = 0 := by have := (small_seats rule hQ).2; omega
-    obtain ⟨C, hC⟩ := rule.non_emptiness (large 4 4 16)
-    have hC1 : C[1] ≤ Q[1] := seats_le_of_votes_le rule h_mono 1 hC hQ
-    have hC3 : C[3] = 2 := large_two_seats rule 3 hC
-    have hC2 : C[2] = 1 := by have := (large_seats rule hC).2; omega
-    obtain ⟨R, hR⟩ := rule.non_emptiness (small 8 4 2)
-    have hR2 : C[2] ≤ R[2] := seats_le_of_votes_le rule h_mono 2 hC hR
-    have hR1 : 1 ≤ R[1] := small_one_seat rule 1 hR
-    have hR3 : R[3] = 0 := by have := (small_seats rule hR).2; omega
-    obtain ⟨D, hD⟩ := rule.non_emptiness (large 6 16 2)
-    have hD3 : D[3] ≤ R[3] := seats_le_of_votes_le rule h_mono 3 hD hR
-    have hD2 : D[2] = 2 := large_two_seats rule 2 hD
-    have hD1 : D[1] = 1 := by have := (large_seats rule hD).2; omega
-    obtain ⟨S, hS⟩ := rule.non_emptiness (small 6 4 4)
-    have hS2 : C[2] ≤ S[2] := seats_le_of_votes_le rule h_mono 2 hC hS
-    have hS1 : D[1] ≤ S[1] := seats_le_of_votes_le rule h_mono 1 hD hS
-    have hS3 : S[3] = 0 := by have := (small_seats rule hS).2; omega
-    have : A[3] ≤ S[3] := seats_le_of_votes_le rule h_mono 3 hA hS
-    omega
+  -- First, suppose that it is party 2.
+  -- `P = (71, 2, 4, 8)`: party 2 keeps its seat, party 3's quota exceeds 1; party 1 gets none.
+  obtain ⟨P, hP⟩ := rule.non_emptiness (small 2 4 8)
+  -- `B = (72, 2, 16, 6)`: party 1 has nothing in `P`, party 2 has quota 2; party 3 takes one.
+  obtain ⟨B, hB⟩ := rule.non_emptiness (large 2 16 6)
+  -- `Q = (71, 4, 4, 6)`: parties 2 and 3 keep their seats from `A` and `B`; party 1 gets none.
+  obtain ⟨Q, hQ⟩ := rule.non_emptiness (small 4 4 6)
+  -- `C = (72, 4, 16, 4)`: party 1 has nothing in `Q`, party 2 has quota 2; party 3 takes one.
+  obtain ⟨C, hC⟩ := rule.non_emptiness (large 4 16 4)
+  -- If it is party 3 instead, then the mirror image of this chain gives party 2 a seat in `C'`.
+  obtain ⟨P', hP'⟩ := rule.non_emptiness (small 2 8 4)
+  obtain ⟨B', hB'⟩ := rule.non_emptiness (large 2 6 16)
+  obtain ⟨Q', hQ'⟩ := rule.non_emptiness (small 4 6 4)
+  obtain ⟨C', hC'⟩ := rule.non_emptiness (large 4 4 16)
+  -- Either way, party 2 holds a seat in `A` or `C'`, and party 3 holds one in `A` or `C`.
+  -- `R = (71, 8, 4, 2)`: party 2 keeps its seat, party 1's quota exceeds 1; party 3 gets none.
+  obtain ⟨R, hR⟩ := rule.non_emptiness (small 8 4 2)
+  -- `D = (72, 6, 16, 2)`: party 3 has nothing in `R`, party 2 has quota 2; party 1 takes one.
+  obtain ⟨D, hD⟩ := rule.non_emptiness (large 6 16 2)
+  -- `S = (71, 6, 4, 4)`: parties 1, 2 and 3 all keep a seat, but only two are left for them.
+  obtain ⟨S, hS⟩ := rule.non_emptiness (small 6 4 4)
+  lia [→ large_seats, → small_seats, → large_two_seats, → small_one_seat, → seats_le_of_votes_le]
 
 end BalinskiYoung
 
